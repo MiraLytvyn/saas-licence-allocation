@@ -1,0 +1,13 @@
+version_id,description,plan,price_per_seat,period,valid_from,valid_till
+1,Basic features,Standard,8,monthly,01.01.2023,01.01.2024
+2,Basic features,Standard,10,monthly,01.01.2024,01.01.2025
+3,Basic features,Standard,12,monthly,01.01.2025,
+4,Extended features,Advanced,15,monthly,01.01.2023,01.01.2024
+5,Extended features,Advanced,18,monthly,01.01.2024,01.01.2025
+6,Extended features,Advanced,20,monthly,01.01.2025,
+7,Full package,Premium,20,monthly,01.01.2023,01.01.2024
+8,Full package,Premium,22,monthly,01.01.2024,01.01.2025
+9,Full package,Premium,25,monthly,01.01.2025,01.03.2025
+10,Full package,Premium,27,monthly,01.03.2025,
+11,VIP Full package,VIP,180,annually,01.04.2024,
+12,VIP Standard package,VIP,120,annually,01.01.2025,
