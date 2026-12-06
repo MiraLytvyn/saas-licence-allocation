@@ -148,10 +148,17 @@ W1 45 = 45 seats; all difference counts are **0**.
 
 ---
 
-## Contribution record row
+## Contribution record (whole team)
+
+> Rows of Yana, Daryna and Mariia are placeholders: responsibilities come from the
+> team's division of work; every member must fill in her own artifacts,
+> key decision and verification. Move this table to the final team report.
 
 | Student | Technical responsibility | Submitted artifact or section | Decision and verification |
 |---|---|---|---|
+| Yana Lavreniuk | Schema, Data Generation & Integrity | `schema.sql`, `load.sql`, synthetic CSV files *(Yana to confirm / add)* | *TODO (Yana): key decision, e.g. constraints and data cleaning in load.sql; how it was checked* |
+| Daryna Kostenko | Business Queries & Process Demonstration | `queries.sql` (Q1–Q7), `scenarios.sql` *(Daryna to confirm / add)* | *TODO (Daryna): key decision and how query results / scenarios were checked* |
+| Mariia Kolesnikova | Transactions & Concurrency | *TODO (Mariia): transaction / concurrency SQL file(s) and report section* | *TODO (Mariia): transaction boundary, locking / isolation choice; COMMIT/ROLLBACK evidence* |
 | Myroslava Lytvyn | Workload, Performance & Indexes; created and organised the team GitHub repository | `indexes.sql`, `performance.sql`, `evidence/performance/`, report section "Workload and Performance" | Chose Q5 and Q3 (+ W1 capacity check), designed a partial and a composite covering index, kept both and rejected an index for Q3. Verified with EXPLAIN (ANALYZE, BUFFERS) before/after, 21-run medians, two-way EXCEPT ALL result checks, index sizes and write-cost measurements. |
 
 ## AI disclosure entry
