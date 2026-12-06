@@ -13,12 +13,10 @@ Environment used: Docker container `saas-final-db`, image `postgres:18.6`
 ```powershell
 docker run --name saas-final-db -e POSTGRES_USER=student -e POSTGRES_PASSWORD=student -e POSTGRES_DB=saas_project -p 127.0.0.1:5433:5432 -v "${PWD}:/data:ro" -d postgres:18.6
 docker exec saas-final-db psql -U student -d saas_project -f /data/schema.sql
-docker exec -e PGDATESTYLE="ISO, DMY" saas-final-db psql -U student -d saas_project -f /data/load.sql -o /dev/null
 docker exec saas-final-db psql -U student -d saas_project -f /data/performance.sql > evidence/performance/performance_run.txt
 ```
 
-`PGDATESTYLE="ISO, DMY"` is needed because several CSV files store dates as
-`DD.MM.YYYY` (e.g. `25.01.2025`).
+
 
 `performance.sql` drops only the two experimental indexes, runs `VACUUM ANALYZE`,
 measures the baseline, creates the indexes from [`indexes.sql`](../../indexes.sql)
