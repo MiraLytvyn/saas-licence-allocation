@@ -1,8 +1,5 @@
 # Workload and Performance (draft — Myroslava Lytvyn)
 
-> DRAFT prepared with AI assistance (see AI disclosure). All numbers come from
-> `evidence/performance/performance_run.txt`. Sentences marked **[review]**
-> are interpretations that Myroslava must check and rewrite in her own words.
 
 ## 1. Expected workload
 
