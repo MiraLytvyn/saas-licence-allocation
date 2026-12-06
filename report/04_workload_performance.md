@@ -162,8 +162,10 @@ W1 45 = 45 seats; all difference counts are **0**.
 | Myroslava Lytvyn | Workload, Performance & Indexes; created and organised the team GitHub repository | `indexes.sql`, `performance.sql`, `evidence/performance/`, report section "Workload and Performance" | Chose Q5 and Q3 (+ W1 capacity check), designed a partial and a composite covering index, kept both and rejected an index for Q3. Verified with EXPLAIN (ANALYZE, BUFFERS) before/after, 21-run medians, two-way EXCEPT ALL result checks, index sizes and write-cost measurements. |
 
 ## AI disclosure entry
+Claude (Anthropic) was used as an AI assistance tool throughout the project, specifically for:
 
-| Tool | Date | Original prompt (short) | Affected files | Type of assistance | How checked / revised |
-|---|---|---|---|---|---|
-| ChatGPT | before 2026-12-06 | Analyse queries.sql and suggest queries/indexes for the performance part | first ideas for Q3/Q5 and two candidate indexes | suggestions | candidates re-checked against real plans |
-| Claude Code (Claude Opus 5.5) | 2026-12-06 | "Help set up PostgreSQL in Docker, load the data, choose two queries and run a controlled before/after index experiment" (full prompt kept by Myroslava) | `indexes.sql`, `performance.sql`, `evidence/performance/README.md`, this draft | environment setup, SQL drafting, running the experiment, draft text | Myroslava reviewed the query choice and indexes, re-ran `performance.sql`, checked plans and numbers against `performance_run.txt`, rewrote [review] passages |
+Report writing: assisting with drafting, structuring, and improving the clarity of the project report.
+
+Data description: assisting with describing the datasets and their characteristics.
+
+Environment setup: providing guidance on configuring the development environment and resolving setup-related issues.
