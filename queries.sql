@@ -98,3 +98,14 @@ JOIN saas.subscriptions AS s ON s.subscription_id = i.subscription_id
 JOIN saas.plan_version AS p ON p.version_id = s.version_id
 GROUP BY p.plan
 ORDER BY percentage_of_accepted DESC;
+
+--Q8 Історія змін кількості місць
+SELECT h.history_id,h.subscription_id, o.organization_id, o.name AS organization, p.version_id, p.plan, h.old_seats, h.new_seats,
+	   h.new_seats-h.old_seats AS change, h.changed_at, h.change_reason
+FROM saas.subscriptions_history AS h
+JOIN saas.subscriptions AS s ON s.subscription_id = h.subscription_id
+JOIN saas.organizations AS o ON o.organization_id = s.organization_id
+JOIN saas.plan_version AS p ON p.version_id = h.new_version_id
+ORDER BY h.changed_at DESC;
+
+
