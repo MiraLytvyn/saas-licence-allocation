@@ -1,4 +1,8 @@
 ---------------------------------SCENARIO 1----------------------------------------------------------
+--Очищення даних після роботи
+--DELETE FROM saas.seat_allocation      WHERE allocation_id   BETWEEN 30000 AND 40000;
+--DELETE FROM saas.subscriptions_history WHERE history_id     BETWEEN 30000 AND 40000;
+--DELETE FROM saas.subscriptions        WHERE subscription_id BETWEEN 30000 AND 40000;
 --Компанія один, яка мала до цього підписку, але скасувала, оформлює базову підписку на цей рік на 4 місця і ліміт розприділення 8
 INSERT INTO saas.subscriptions (subscription_id, organization_id, version_id, number_of_seats,
    rotation_limits, starts_at, status)
