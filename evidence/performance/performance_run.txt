@@ -1,0 +1,480 @@
+Pager usage is off.
+psql:/data/performance.sql:30: NOTICE:  index "idx_allocation_active_subscription" does not exist, skipping
+DROP INDEX
+psql:/data/performance.sql:31: NOTICE:  index "idx_allocation_date_subscription" does not exist, skipping
+DROP INDEX
+VACUUM
+CREATE TABLE
+INSERT 0 3
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TABLE
+INSERT 0 2
+
+========== 1.1 Environment ==========
+                                                      version                                                       |        run_started_at         
+--------------------------------------------------------------------------------------------------------------------+-------------------------------
+ PostgreSQL 18.6 (Debian 18.6-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit | 2026-12-06 14:02:22.328354+00
+(1 row)
+
+              name               | setting | unit 
+---------------------------------+---------+------
+ effective_cache_size            | 524288  | 8kB
+ jit                             | on      | 
+ max_parallel_workers_per_gather | 2       | 
+ random_page_cost                | 4       | 
+ seq_page_cost                   | 1       | 
+ shared_buffers                  | 16384   | 8kB
+ work_mem                        | 4096    | kB
+(7 rows)
+
+
+========== 1.2 Row counts ==========
+      table_name       | row_count 
+-----------------------+-----------
+ plan_version          |        12
+ group_subscriptions   |        42
+ subscriptions_history |        49
+ subscriptions         |      6258
+ organizations         |      8773
+ seat_allocation       |     15120
+ invitations           |     16846
+ membership            |     32296
+ users                 |     33931
+(9 rows)
+
+
+========== 1.3 Table sizes (heap pages = 8 kB blocks) ==========
+        relname        | heap_pages | est_rows | heap_size  
+-----------------------+------------+----------+------------
+ users                 |        325 |    33931 | 2600 kB
+ membership            |        242 |    32296 | 1936 kB
+ invitations           |        156 |    16846 | 1248 kB
+ seat_allocation       |        100 |    15120 | 800 kB
+ organizations         |         83 |     8773 | 664 kB
+ subscriptions         |         61 |     6258 | 488 kB
+ plan_version          |          1 |       12 | 8192 bytes
+ group_subscriptions   |          1 |       42 | 8192 bytes
+ subscriptions_history |          1 |       49 | 8192 bytes
+(9 rows)
+
+
+========== 1.4 Distribution: seat_allocation ==========
+ total_allocations | active_allocations | active_pct | subscriptions_with_allocations |     first_assigned     |     last_assigned      
+-------------------+--------------------+------------+--------------------------------+------------------------+------------------------
+             15120 |              11708 |       77.4 |                           3845 | 2023-01-05 12:00:00+00 | 2026-12-02 12:00:00+00
+(1 row)
+
+-- allocations assigned per year
+ year | allocations 
+------+-------------
+ 2023 |         780
+ 2024 |        1479
+ 2025 |        6657
+ 2026 |        6204
+(4 rows)
+
+-- Q5 window: rows in the last 30 days (selectivity of the date filter)
+ rows_in_window | pct_of_table 
+----------------+--------------
+            512 |         3.39
+(1 row)
+
+-- active seats per subscription (percentiles)
+ min | p50 | p90 | p99 | max 
+-----+-----+-----+-----+-----
+   1 |   2 |  13 |  70 |  94
+(1 row)
+
+-- W1 parameter: active seats of subscription 1500
+ active_seats_sub_1500 | pct_of_table 
+-----------------------+--------------
+                    45 |         0.30
+(1 row)
+
+-- subscriptions by status
+    status    | subscriptions | pct  
+--------------+---------------+------
+ active       |          3146 | 50.3
+ expired      |          2948 | 47.1
+ cancelled    |           142 |  2.3
+ under_review |            22 |  0.4
+(4 rows)
+
+-- planner statistics for the indexed columns
+     attname     | null_frac | n_distinct  | correlation  
+-----------------+-----------+-------------+--------------
+ assigned_at     |         0 |        1290 | -0.010098979
+ member_id       |         0 |          -1 |    0.8203398
+ released_at     | 0.7743386 |         386 |   0.17137781
+ subscription_id |         0 | -0.25429896 |            1
+(4 rows)
+
+
+========== 1.5 Existing indexes BEFORE the experiment ==========
+       tablename       |             indexname             |                                                 indexdef                                                  
+-----------------------+-----------------------------------+-----------------------------------------------------------------------------------------------------------
+ group_subscriptions   | group_subscriptions_pkey          | CREATE UNIQUE INDEX group_subscriptions_pkey ON saas.group_subscriptions USING btree (group_id)
+ invitations           | invitations_pkey                  | CREATE UNIQUE INDEX invitations_pkey ON saas.invitations USING btree (invitation_id)
+ membership            | membership_pkey                   | CREATE UNIQUE INDEX membership_pkey ON saas.membership USING btree (member_id)
+ organizations         | organizations_contact_email_uk    | CREATE UNIQUE INDEX organizations_contact_email_uk ON saas.organizations USING btree (contact_email)
+ organizations         | organizations_pkey                | CREATE UNIQUE INDEX organizations_pkey ON saas.organizations USING btree (organization_id)
+ plan_version          | plan_version_pkey                 | CREATE UNIQUE INDEX plan_version_pkey ON saas.plan_version USING btree (version_id)
+ seat_allocation       | seat_allocation_invitation_id_key | CREATE UNIQUE INDEX seat_allocation_invitation_id_key ON saas.seat_allocation USING btree (invitation_id)
+ seat_allocation       | seat_allocation_pkey              | CREATE UNIQUE INDEX seat_allocation_pkey ON saas.seat_allocation USING btree (allocation_id)
+ subscriptions         | subscriptions_pkey                | CREATE UNIQUE INDEX subscriptions_pkey ON saas.subscriptions USING btree (subscription_id)
+ subscriptions_history | subscriptions_history_pkey        | CREATE UNIQUE INDEX subscriptions_history_pkey ON saas.subscriptions_history USING btree (history_id)
+ users                 | users_email_uk                    | CREATE UNIQUE INDEX users_email_uk ON saas.users USING btree (email)
+ users                 | users_pkey                        | CREATE UNIQUE INDEX users_pkey ON saas.users USING btree (user_id)
+(12 rows)
+
+
+========== 2.1 BASELINE plan: Q3 ==========
+                                                                                    show_plan                                                                                    
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1382.53..1397.24 rows=5886 width=92) (actual time=12.544..12.635 rows=3146.00 loops=1)
+   Sort Key: ((((s.number_of_seats - count(a.allocation_id)))::numeric * CASE WHEN (p.period = 'annually'::text) THEN (p.price_per_seat / 12.0) ELSE p.price_per_seat END)) DESC
+   Sort Method: quicksort  Memory: 374kB
+   Buffers: shared hit=245
+   ->  HashAggregate  (cost=866.82..1013.97 rows=5886 width=92) (actual time=11.058..11.614 rows=3146.00 loops=1)
+         Group Key: s.subscription_id, o.name, p.plan, p.period, p.price_per_seat
+         Batches: 1  Memory Usage: 409kB
+         Buffers: shared hit=245
+         ->  Hash Join  (cost=460.21..778.53 rows=5886 width=48) (actual time=2.448..7.759 rows=12458.00 loops=1)
+               Hash Cond: (s.version_id = p.version_id)
+               Buffers: shared hit=245
+               ->  Hash Join  (cost=458.94..756.36 rows=5886 width=32) (actual time=2.435..6.433 rows=12458.00 loops=1)
+                     Hash Cond: (s.organization_id = o.organization_id)
+                     Buffers: shared hit=244
+                     ->  Hash Right Join  (cost=178.55..460.51 rows=5886 width=20) (actual time=0.695..3.092 rows=12458.00 loops=1)
+                           Hash Cond: (a.subscription_id = s.subscription_id)
+                           Buffers: shared hit=161
+                           ->  Seq Scan on seat_allocation a  (cost=0.00..251.20 rows=11708 width=8) (actual time=0.006..0.926 rows=11708.00 loops=1)
+                                 Filter: (released_at IS NULL)
+                                 Rows Removed by Filter: 3412
+                                 Buffers: shared hit=100
+                           ->  Hash  (cost=139.23..139.23 rows=3146 width=16) (actual time=0.682..0.683 rows=3146.00 loops=1)
+                                 Buckets: 4096  Batches: 1  Memory Usage: 180kB
+                                 Buffers: shared hit=61
+                                 ->  Seq Scan on subscriptions s  (cost=0.00..139.23 rows=3146 width=16) (actual time=0.017..0.423 rows=3146.00 loops=1)
+                                       Filter: (status = 'active'::text)
+                                       Rows Removed by Filter: 3112
+                                       Buffers: shared hit=61
+                     ->  Hash  (cost=170.73..170.73 rows=8773 width=20) (actual time=1.729..1.729 rows=8773.00 loops=1)
+                           Buckets: 16384  Batches: 1  Memory Usage: 581kB
+                           Buffers: shared hit=83
+                           ->  Seq Scan on organizations o  (cost=0.00..170.73 rows=8773 width=20) (actual time=0.003..0.581 rows=8773.00 loops=1)
+                                 Buffers: shared hit=83
+               ->  Hash  (cost=1.12..1.12 rows=12 width=24) (actual time=0.010..0.011 rows=12.00 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on plan_version p  (cost=0.00..1.12 rows=12 width=24) (actual time=0.005..0.007 rows=12.00 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=65
+ Planning Time: 0.266 ms
+ Execution Time: 12.822 ms
+(42 rows)
+
+========== 2.2 BASELINE plan: Q5 ==========
+                                                                            show_plan                                                                             
+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1141.49..1141.52 rows=13 width=68) (actual time=4.689..4.692 rows=14.00 loops=1)
+   Sort Key: (round(((100.0 * (count(DISTINCT a.member_id))::numeric) / (s.rotation_limits)::numeric), 0)) DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=1897
+   InitPlan 1
+     ->  Aggregate  (cost=289.00..289.01 rows=1 width=8) (actual time=1.131..1.132 rows=1.00 loops=1)
+           Buffers: shared hit=100
+           ->  Seq Scan on seat_allocation  (cost=0.00..251.20 rows=15120 width=8) (actual time=0.002..0.453 rows=15120.00 loops=1)
+                 Buffers: shared hit=100
+   InitPlan 2
+     ->  Aggregate  (cost=289.00..289.01 rows=1 width=8) (actual time=1.128..1.128 rows=1.00 loops=1)
+           Buffers: shared hit=100
+           ->  Seq Scan on seat_allocation seat_allocation_1  (cost=0.00..251.20 rows=15120 width=8) (actual time=0.001..0.468 rows=15120.00 loops=1)
+                 Buffers: shared hit=100
+   ->  GroupAggregate  (cost=561.74..563.23 rows=13 width=68) (actual time=4.625..4.684 rows=14.00 loops=1)
+         Group Key: s.subscription_id, o.name
+         Filter: (round(((100.0 * (count(DISTINCT a.member_id))::numeric) / (s.rotation_limits)::numeric), 0) >= '50'::numeric)
+         Rows Removed by Filter: 85
+         Buffers: shared hit=1897
+         ->  Sort  (cost=561.74..561.83 rows=38 width=32) (actual time=4.595..4.609 rows=512.00 loops=1)
+               Sort Key: s.subscription_id, o.name, a.member_id
+               Sort Method: quicksort  Memory: 49kB
+               Buffers: shared hit=1897
+               ->  Nested Loop  (cost=178.84..560.74 rows=38 width=32) (actual time=2.971..4.526 rows=512.00 loops=1)
+                     Buffers: shared hit=1897
+                     ->  Hash Join  (cost=178.55..543.35 rows=38 width=20) (actual time=2.963..4.129 rows=512.00 loops=1)
+                           Hash Cond: (a.subscription_id = s.subscription_id)
+                           Buffers: shared hit=361
+                           ->  Seq Scan on seat_allocation a  (cost=0.00..364.60 rows=76 width=8) (actual time=2.353..3.460 rows=512.00 loops=1)
+                                 Filter: ((assigned_at <= (InitPlan 2).col1) AND (assigned_at > ((InitPlan 1).col1 - '30 days'::interval)))
+                                 Rows Removed by Filter: 14608
+                                 Buffers: shared hit=300
+                           ->  Hash  (cost=139.23..139.23 rows=3146 width=16) (actual time=0.604..0.604 rows=3146.00 loops=1)
+                                 Buckets: 4096  Batches: 1  Memory Usage: 180kB
+                                 Buffers: shared hit=61
+                                 ->  Seq Scan on subscriptions s  (cost=0.00..139.23 rows=3146 width=16) (actual time=0.011..0.373 rows=3146.00 loops=1)
+                                       Filter: (status = 'active'::text)
+                                       Rows Removed by Filter: 3112
+                                       Buffers: shared hit=61
+                     ->  Index Scan using organizations_pkey on organizations o  (cost=0.29..0.46 rows=1 width=20) (actual time=0.001..0.001 rows=1.00 loops=512)
+                           Index Cond: (organization_id = s.organization_id)
+                           Index Searches: 512
+                           Buffers: shared hit=1536
+ Planning:
+   Buffers: shared hit=23
+ Planning Time: 0.249 ms
+ Execution Time: 4.721 ms
+(47 rows)
+
+========== 2.3 BASELINE plan: W1 seat check ==========
+                                                      show_plan                                                       
+----------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=289.11..289.12 rows=1 width=8) (actual time=0.546..0.547 rows=1.00 loops=1)
+   Buffers: shared hit=100
+   ->  Seq Scan on seat_allocation  (cost=0.00..289.00 rows=42 width=0) (actual time=0.083..0.529 rows=45.00 loops=1)
+         Filter: ((released_at IS NULL) AND (subscription_id = 1500))
+         Rows Removed by Filter: 15075
+         Buffers: shared hit=100
+ Planning Time: 0.019 ms
+ Execution Time: 0.556 ms
+(8 rows)
+
+
+========== 2.4 BASELINE repeated timings (warm cache, 3 warm-up + 21 measured runs) ==========
+     query     | runs | median_exec_ms | min_exec_ms | max_exec_ms | median_planning_ms 
+---------------+------+----------------+-------------+-------------+--------------------
+ Q3            |   21 |          8.939 |       8.023 |      49.102 |              0.216
+ Q5            |   21 |          3.349 |       3.236 |       4.362 |              0.172
+ W1_seat_check |   21 |          0.404 |       0.390 |       0.441 |              0.007
+(3 rows)
+
+
+========== 2.5 BASELINE results saved for the correctness check ==========
+psql:/data/performance.sql:291: NOTICE:  table "q3_before" does not exist, skipping
+psql:/data/performance.sql:291: NOTICE:  table "q5_before" does not exist, skipping
+psql:/data/performance.sql:291: NOTICE:  table "w1_before" does not exist, skipping
+     query     | result_rows 
+---------------+-------------
+ Q3            |        3146
+ Q5            |          14
+ W1_seat_check |           1
+(3 rows)
+
+
+========== 3. Creating indexes (indexes.sql) ==========
+CREATE INDEX
+CREATE INDEX
+ANALYZE
+             indexname              |                                                             indexdef                                                              
+------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------
+ idx_allocation_active_subscription | CREATE INDEX idx_allocation_active_subscription ON saas.seat_allocation USING btree (subscription_id) WHERE (released_at IS NULL)
+ idx_allocation_date_subscription   | CREATE INDEX idx_allocation_date_subscription ON saas.seat_allocation USING btree (assigned_at, subscription_id, member_id)
+(2 rows)
+
+
+========== 4.1 AFTER plan: Q3 ==========
+                                                                                    show_plan                                                                                    
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=1382.53..1397.24 rows=5886 width=92) (actual time=12.436..12.526 rows=3146.00 loops=1)
+   Sort Key: ((((s.number_of_seats - count(a.allocation_id)))::numeric * CASE WHEN (p.period = 'annually'::text) THEN (p.price_per_seat / 12.0) ELSE p.price_per_seat END)) DESC
+   Sort Method: quicksort  Memory: 374kB
+   Buffers: shared hit=245
+   ->  HashAggregate  (cost=866.82..1013.97 rows=5886 width=92) (actual time=11.149..11.717 rows=3146.00 loops=1)
+         Group Key: s.subscription_id, o.name, p.plan, p.period, p.price_per_seat
+         Batches: 1  Memory Usage: 409kB
+         Buffers: shared hit=245
+         ->  Hash Join  (cost=460.21..778.53 rows=5886 width=48) (actual time=3.231..7.984 rows=12458.00 loops=1)
+               Hash Cond: (s.version_id = p.version_id)
+               Buffers: shared hit=245
+               ->  Hash Join  (cost=458.94..756.36 rows=5886 width=32) (actual time=3.218..6.734 rows=12458.00 loops=1)
+                     Hash Cond: (s.organization_id = o.organization_id)
+                     Buffers: shared hit=244
+                     ->  Hash Right Join  (cost=178.55..460.51 rows=5886 width=20) (actual time=0.920..3.041 rows=12458.00 loops=1)
+                           Hash Cond: (a.subscription_id = s.subscription_id)
+                           Buffers: shared hit=161
+                           ->  Seq Scan on seat_allocation a  (cost=0.00..251.20 rows=11708 width=8) (actual time=0.007..0.813 rows=11708.00 loops=1)
+                                 Filter: (released_at IS NULL)
+                                 Rows Removed by Filter: 3412
+                                 Buffers: shared hit=100
+                           ->  Hash  (cost=139.23..139.23 rows=3146 width=16) (actual time=0.907..0.908 rows=3146.00 loops=1)
+                                 Buckets: 4096  Batches: 1  Memory Usage: 180kB
+                                 Buffers: shared hit=61
+                                 ->  Seq Scan on subscriptions s  (cost=0.00..139.23 rows=3146 width=16) (actual time=0.021..0.559 rows=3146.00 loops=1)
+                                       Filter: (status = 'active'::text)
+                                       Rows Removed by Filter: 3112
+                                       Buffers: shared hit=61
+                     ->  Hash  (cost=170.73..170.73 rows=8773 width=20) (actual time=2.285..2.286 rows=8773.00 loops=1)
+                           Buckets: 16384  Batches: 1  Memory Usage: 581kB
+                           Buffers: shared hit=83
+                           ->  Seq Scan on organizations o  (cost=0.00..170.73 rows=8773 width=20) (actual time=0.003..0.793 rows=8773.00 loops=1)
+                                 Buffers: shared hit=83
+               ->  Hash  (cost=1.12..1.12 rows=12 width=24) (actual time=0.009..0.010 rows=12.00 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on plan_version p  (cost=0.00..1.12 rows=12 width=24) (actual time=0.005..0.006 rows=12.00 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=37 read=2
+ Planning Time: 0.300 ms
+ Execution Time: 12.774 ms
+(42 rows)
+
+========== 4.2 AFTER plan: Q5 ==========
+                                                                                                    show_plan                                                                                                    
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=205.33..205.36 rows=13 width=68) (actual time=3.553..3.558 rows=14.00 loops=1)
+   Sort Key: (round(((100.0 * (count(DISTINCT a.member_id))::numeric) / (s.rotation_limits)::numeric), 0)) DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=1604 read=4
+   InitPlan 2
+     ->  Result  (cost=0.32..0.33 rows=1 width=8) (actual time=0.363..0.365 rows=1.00 loops=1)
+           Buffers: shared hit=1 read=2
+           InitPlan 1
+             ->  Limit  (cost=0.29..0.32 rows=1 width=8) (actual time=0.359..0.360 rows=1.00 loops=1)
+                   Buffers: shared hit=1 read=2
+                   ->  Index Only Scan Backward using idx_allocation_date_subscription on seat_allocation  (cost=0.29..467.09 rows=15120 width=8) (actual time=0.357..0.357 rows=1.00 loops=1)
+                         Heap Fetches: 0
+                         Index Searches: 1
+                         Buffers: shared hit=1 read=2
+   InitPlan 4
+     ->  Result  (cost=0.32..0.33 rows=1 width=8) (actual time=0.018..0.018 rows=1.00 loops=1)
+           Buffers: shared hit=3
+           InitPlan 3
+             ->  Limit  (cost=0.29..0.32 rows=1 width=8) (actual time=0.016..0.017 rows=1.00 loops=1)
+                   Buffers: shared hit=3
+                   ->  Index Only Scan Backward using idx_allocation_date_subscription on seat_allocation seat_allocation_1  (cost=0.29..467.09 rows=15120 width=8) (actual time=0.015..0.015 rows=1.00 loops=1)
+                         Heap Fetches: 0
+                         Index Searches: 1
+                         Buffers: shared hit=3
+   ->  GroupAggregate  (cost=202.94..204.44 rows=13 width=68) (actual time=3.485..3.546 rows=14.00 loops=1)
+         Group Key: s.subscription_id, o.name
+         Filter: (round(((100.0 * (count(DISTINCT a.member_id))::numeric) / (s.rotation_limits)::numeric), 0) >= '50'::numeric)
+         Rows Removed by Filter: 85
+         Buffers: shared hit=1604 read=4
+         ->  Sort  (cost=202.94..203.04 rows=38 width=32) (actual time=3.450..3.466 rows=512.00 loops=1)
+               Sort Key: s.subscription_id, o.name, a.member_id
+               Sort Method: quicksort  Memory: 49kB
+               Buffers: shared hit=1604 read=4
+               ->  Nested Loop  (cost=179.12..201.95 rows=38 width=32) (actual time=2.180..3.231 rows=512.00 loops=1)
+                     Buffers: shared hit=1604 read=4
+                     ->  Hash Join  (cost=178.84..184.56 rows=38 width=20) (actual time=2.160..2.391 rows=512.00 loops=1)
+                           Hash Cond: (a.subscription_id = s.subscription_id)
+                           Buffers: shared hit=68 read=4
+                           ->  Index Only Scan using idx_allocation_date_subscription on seat_allocation a  (cost=0.29..5.81 rows=76 width=8) (actual time=0.415..0.514 rows=512.00 loops=1)
+                                 Index Cond: ((assigned_at > ((InitPlan 2).col1 - '30 days'::interval)) AND (assigned_at <= (InitPlan 4).col1))
+                                 Heap Fetches: 0
+                                 Index Searches: 1
+                                 Buffers: shared hit=7 read=4
+                           ->  Hash  (cost=139.23..139.23 rows=3146 width=16) (actual time=1.732..1.733 rows=3146.00 loops=1)
+                                 Buckets: 4096  Batches: 1  Memory Usage: 180kB
+                                 Buffers: shared hit=61
+                                 ->  Seq Scan on subscriptions s  (cost=0.00..139.23 rows=3146 width=16) (actual time=0.024..1.085 rows=3146.00 loops=1)
+                                       Filter: (status = 'active'::text)
+                                       Rows Removed by Filter: 3112
+                                       Buffers: shared hit=61
+                     ->  Index Scan using organizations_pkey on organizations o  (cost=0.29..0.46 rows=1 width=20) (actual time=0.001..0.001 rows=1.00 loops=512)
+                           Index Cond: (organization_id = s.organization_id)
+                           Index Searches: 512
+                           Buffers: shared hit=1536
+ Planning:
+   Buffers: shared hit=17
+ Planning Time: 0.495 ms
+ Execution Time: 3.640 ms
+(58 rows)
+
+========== 4.3 AFTER plan: W1 seat check ==========
+                                                                             show_plan                                                                              
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate  (cost=5.13..5.14 rows=1 width=8) (actual time=0.049..0.050 rows=1.00 loops=1)
+   Buffers: shared hit=1 read=2
+   ->  Index Only Scan using idx_allocation_active_subscription on seat_allocation  (cost=0.29..5.02 rows=42 width=0) (actual time=0.044..0.046 rows=45.00 loops=1)
+         Index Cond: (subscription_id = 1500)
+         Heap Fetches: 0
+         Index Searches: 1
+         Buffers: shared hit=1 read=2
+ Planning Time: 0.032 ms
+ Execution Time: 0.056 ms
+(9 rows)
+
+
+========== 4.4 AFTER repeated timings (warm cache, 3 warm-up + 21 measured runs) ==========
+     query     | runs | median_exec_ms | min_exec_ms | max_exec_ms | median_planning_ms 
+---------------+------+----------------+-------------+-------------+--------------------
+ Q3            |   21 |          8.721 |       8.169 |      10.645 |              0.243
+ Q5            |   21 |          1.105 |       1.056 |       2.967 |              0.172
+ W1_seat_check |   21 |          0.005 |       0.005 |       0.005 |              0.008
+(3 rows)
+
+
+========== 5. Result equivalence (all difference counts must be 0) ==========
+psql:/data/performance.sql:327: NOTICE:  table "q3_after" does not exist, skipping
+psql:/data/performance.sql:327: NOTICE:  table "q5_after" does not exist, skipping
+psql:/data/performance.sql:327: NOTICE:  table "w1_after" does not exist, skipping
+ q3_rows_after | q5_rows_after | w1_rows_after 
+---------------+---------------+---------------
+          3146 |            14 |             1
+(1 row)
+
+     query     | rows_before | rows_after | before_minus_after | after_minus_before 
+---------------+-------------+------------+--------------------+--------------------
+ Q3            |        3146 |       3146 |                  0 |                  0
+ Q5            |          14 |         14 |                  0 |                  0
+ W1_seat_check |           1 |          1 |                  0 |                  0
+(3 rows)
+
+-- W1 value before / after
+ used_seats_before | used_seats_after 
+-------------------+------------------
+                45 |               45
+(1 row)
+
+
+========== 6.1 Storage: table vs indexes of seat_allocation ==========
+              relation              | kind  | pages | bytes  |  size  
+------------------------------------+-------+-------+--------+--------
+ seat_allocation                    | table |   100 | 819200 | 800 kB
+ idx_allocation_active_subscription | index |    19 | 155648 | 152 kB
+ idx_allocation_date_subscription   | index |    60 | 491520 | 480 kB
+ seat_allocation_invitation_id_key  | index |    44 | 360448 | 352 kB
+ seat_allocation_pkey               | index |    44 | 360448 | 352 kB
+(5 rows)
+
+
+========== 6.2 Write cost WITHOUT the experimental indexes (each run rolled back) ==========
+DROP INDEX
+DROP INDEX
+VACUUM
+            operation            | runs | rows_affected | median_ms | min_ms | max_ms 
+---------------------------------+------+---------------+-----------+--------+--------
+ INSERT 15120 allocations        |    7 |         15120 |    145.03 | 127.28 | 220.27
+ UPDATE release all active seats |    7 |         11708 |     42.35 |  40.29 |  63.91
+(2 rows)
+
+VACUUM
+
+========== 6.3 Write cost WITH the indexes from indexes.sql (each run rolled back) ==========
+CREATE INDEX
+CREATE INDEX
+ANALYZE
+            operation            | runs | rows_affected | median_ms | min_ms | max_ms 
+---------------------------------+------+---------------+-----------+--------+--------
+ INSERT 15120 allocations        |    7 |         15120 |    157.91 | 152.97 | 178.49
+ UPDATE release all active seats |    7 |         11708 |     94.05 |  58.88 | 112.96
+(2 rows)
+
+VACUUM
+
+========== 6.4 Data unchanged by the write benchmark ==========
+ seat_allocation_rows | active_allocations 
+----------------------+--------------------
+                15120 |              11708
+(1 row)
+
+REINDEX
+ANALYZE
+
+========== Done: final configuration = schema.sql constraints + indexes.sql ==========
